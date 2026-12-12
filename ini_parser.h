@@ -253,7 +253,7 @@ bool ini_initialize(ini_context_t *ctx, const char *content, size_t length)
         const char *start = ptr;
         size_t len = 0;
 
-        while(*ptr && *ptr != '\n' && *ptr != '\r' && len < INI_MAX_LINE_LENGTH)
+        while(*ptr && *ptr != '\n' && *ptr != '\r' && len < INI_MAX_LINE_LENGTH - 1)
         {
             ptr++;
             len++;
