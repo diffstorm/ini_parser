@@ -19,6 +19,7 @@ extern "C" {
 #include <stdbool.h>
 #include <stddef.h>
 #include <ctype.h>
+#include <string.h>
 
 #ifndef INI_MAX_LINE_LENGTH
 #define INI_MAX_LINE_LENGTH 256
@@ -27,7 +28,25 @@ extern "C" {
 #ifdef INI_ENABLE_CASE_SENSITIVITY
 #define STRCOMPARE(x, y) strcmp(x, y)
 #else
-#define STRCOMPARE(x, y) strcasecmp(x, y)
+static inline int ini_strcasecmp(const char *s1, const char *s2)
+{
+    while(*s1 && *s2)
+    {
+        int c1 = tolower((unsigned char)*s1);
+        int c2 = tolower((unsigned char)*s2);
+
+        if(c1 != c2)
+        {
+            return c1 - c2;
+        }
+
+        s1++;
+        s2++;
+    }
+
+    return tolower((unsigned char)*s1) - tolower((unsigned char)*s2);
+}
+#define STRCOMPARE(x, y) ini_strcasecmp(x, y)
 #endif
 
 #define INI_ALLOW_EMPTY_VALUES
@@ -90,6 +109,24 @@ bool ini_parse_stream(const char *content, size_t length, ini_handler handler, v
 
 #include <stdlib.h>
 #include <string.h>
+
+static void copyString(char *dst, const char *src, size_t dstSize)
+{
+    if(!dst || !src || dstSize == 0)
+    {
+        return;
+    }
+
+    size_t len = strlen(src);
+
+    if(len >= dstSize)
+    {
+        len = dstSize - 1;
+    }
+
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+}
 
 static void trimWhitespace(char *str)
 {
@@ -251,17 +288,17 @@ bool ini_initialize(ini_context_t *ctx, const char *content, size_t length)
     while(*ptr)
     {
         const char *start = ptr;
-        size_t len = 0;
 
-        while(*ptr && *ptr != '\n' && *ptr != '\r' && len < INI_MAX_LINE_LENGTH - 1)
+        while(*ptr && *ptr != '\n' && *ptr != '\r')
         {
             ptr++;
-            len++;
         }
 
-        if(len > 0 && start[len - 1] == '\r')
+        size_t len = (size_t)(ptr - start);
+
+        if(len > INI_MAX_LINE_LENGTH - 1)
         {
-            len--;
+            len = INI_MAX_LINE_LENGTH - 1;
         }
 
         memcpy(line, start, len);
@@ -281,7 +318,7 @@ bool ini_initialize(ini_context_t *ctx, const char *content, size_t length)
                 return false;
             }
 
-            strncpy(newSection->name, section, INI_MAX_LINE_LENGTH);
+            copyString(newSection->name, section, INI_MAX_LINE_LENGTH);
             newSection->keyValues = NULL;
             newSection->next = NULL;
 
@@ -314,10 +351,8 @@ bool ini_initialize(ini_context_t *ctx, const char *content, size_t length)
                 return false;
             }
 
-            strncpy(newKv->key, key, INI_MAX_LINE_LENGTH - 1);
-            newKv->key[INI_MAX_LINE_LENGTH - 1] = '\0';
-            strncpy(newKv->value, value, INI_MAX_LINE_LENGTH - 1);
-            newKv->value[INI_MAX_LINE_LENGTH - 1] = '\0';
+            copyString(newKv->key, key, INI_MAX_LINE_LENGTH);
+            copyString(newKv->value, value, INI_MAX_LINE_LENGTH);
             newKv->next = NULL;
 
             if(!currentSection->keyValues)
@@ -337,11 +372,6 @@ bool ini_initialize(ini_context_t *ctx, const char *content, size_t length)
             }
 
             has_valid_entries = true;
-        }
-
-        if(*ptr)
-        {
-            ptr++;
         }
 
         while(*ptr == '\r' || *ptr == '\n')
@@ -476,8 +506,7 @@ bool ini_getValue(const ini_context_t *ctx, const char *section, const char *key
             {
                 if(STRCOMPARE(kv->key, key) == 0)
                 {
-                    strncpy(value, kv->value, maxLen);
-                    value[maxLen - 1] = '\0';
+                    copyString(value, kv->value, maxLen);
                     found = true;
                 }
 
@@ -537,7 +566,7 @@ bool ini_parse_stream(const char *content, size_t length, ini_handler handler, v
             switch(type)
             {
                 case INI_LINE_SECTION:
-                    strncpy(current_section, section, INI_MAX_LINE_LENGTH);
+                    copyString(current_section, section, INI_MAX_LINE_LENGTH);
 
                     if(!handler(INI_EVENT_SECTION, current_section, NULL, NULL, userdata))
                     {

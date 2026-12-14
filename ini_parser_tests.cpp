@@ -559,6 +559,44 @@ TEST_F(IniParserTest, StreamingAPIEdgeCases) {
     }
 }
 
+TEST_F(IniParserTest, OverlongLinesDoNotOverflowOrSplit) {
+    // Exact INI_MAX_LINE_LENGTH line (regression test for Issue #1)
+    {
+        std::string content(INI_MAX_LINE_LENGTH, 'A');
+        content += "\n";
+        EXPECT_FALSE(ini_initialize(&ctx, content.c_str(), content.size()));
+        ini_cleanup(&ctx);
+    }
+
+    // Overlong key-value line whose tail contains another key=value should not be split into a second line
+    {
+        std::string longVal(INI_MAX_LINE_LENGTH + 32, 'x');
+        std::string content = "[LongSection]\nkey=" + longVal + "phantom=should_not_exist\nnext=ok\n";
+        ASSERT_TRUE(ini_initialize(&ctx, content.c_str(), content.size()));
+        EXPECT_TRUE(ini_hasKey(&ctx, "LongSection", "key"));
+        EXPECT_FALSE(ini_hasKey(&ctx, "LongSection", "phantom"));
+        EXPECT_TRUE(ini_hasKey(&ctx, "LongSection", "next"));
+        char buffer[INI_MAX_LINE_LENGTH] = {0};
+        EXPECT_TRUE(ini_getValue(&ctx, "LongSection", "next", buffer, sizeof(buffer)));
+        EXPECT_STREQ(buffer, "ok");
+    }
+
+    // Streaming parser handles overlong lines safely
+    {
+        std::string longVal(INI_MAX_LINE_LENGTH + 32, 'y');
+        std::string content = "[S]\nk=" + longVal + "\nk2=v2\n";
+        int kvCount = 0;
+        auto handler = [](ini_eventtype_t type, const char*, const char*, const char*, void* userdata) {
+            if(type == INI_EVENT_KEY_VALUE) {
+                (*static_cast<int*>(userdata))++;
+            }
+            return true;
+        };
+        EXPECT_TRUE(ini_parse_stream(content.c_str(), content.size(), handler, &kvCount));
+        EXPECT_EQ(kvCount, 2);
+    }
+}
+
 int main(int argc, char **argv)
 {
     testing::InitGoogleTest(&argc, argv);
