@@ -597,6 +597,38 @@ TEST_F(IniParserTest, OverlongLinesDoNotOverflowOrSplit) {
     }
 }
 
+TEST_F(IniParserTest, DuplicateSectionsMergeKeys) {
+    const char* content =
+        "[Shared]\n"
+        "key1 = val1\n"
+        "override = old\n"
+        "[Other]\n"
+        "other_key = other_val\n"
+        "[shared]\n"
+        "key2 = val2\n"
+        "override = new\n";
+    ASSERT_TRUE(LoadIniContent(content));
+    char buffer[INI_MAX_LINE_LENGTH] = {0};
+    EXPECT_TRUE(ini_getValue(&ctx, "Shared", "key1", buffer, sizeof(buffer)));
+    EXPECT_STREQ(buffer, "val1");
+    EXPECT_TRUE(ini_getValue(&ctx, "Shared", "key2", buffer, sizeof(buffer)));
+    EXPECT_STREQ(buffer, "val2");
+    EXPECT_TRUE(ini_getValue(&ctx, "Shared", "override", buffer, sizeof(buffer)));
+    EXPECT_STREQ(buffer, "new");
+    EXPECT_TRUE(ini_getValue(&ctx, "Other", "other_key", buffer, sizeof(buffer)));
+    EXPECT_STREQ(buffer, "other_val");
+}
+
+TEST_F(IniParserTest, CleanupSafeAfterEmptyInitFailure) {
+    ini_context_t localCtx;
+    // Simulate uninitialized memory before calling ini_initialize
+    memset(&localCtx, 0xA5, sizeof(localCtx));
+    EXPECT_FALSE(ini_initialize(&localCtx, "", 0));
+    EXPECT_EQ(localCtx.content, nullptr);
+    EXPECT_EQ(localCtx.sections, nullptr);
+    ini_cleanup(&localCtx);
+}
+
 int main(int argc, char **argv)
 {
     testing::InitGoogleTest(&argc, argv);

@@ -9,7 +9,6 @@
     @url github.com/diffstorm
     @license MIT License
 */
-#define INI_PARSER_IMPLEMENTATION
 #include "ini_parser.h"
 #include <stdio.h>
 

@@ -44,7 +44,6 @@ int main()
         "[invalid_section\n"  // Missing closing bracket
         "key = value\n";
     ParserState state;
-    state.current_section = INI_LINE_SECTION;
     size_t length = strlen(ini_content);
     bool success = ini_parse_stream(ini_content, length, parsing_handler, &state);
     // Display results
@@ -95,7 +94,7 @@ bool parsing_handler(ini_eventtype_t type,
 
         case INI_EVENT_KEY_VALUE:
         {
-            const char *actual_section = state->current_section.c_str();
+            const char *actual_section = (section && section[0] != '\0') ? section : state->current_section.c_str();
             state->sections[actual_section][key] = value;
             break;
         }

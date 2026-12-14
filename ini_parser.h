@@ -263,13 +263,18 @@ static ini_linetype_t parseLine(const char *line, char *section, char *key, char
 
 bool ini_initialize(ini_context_t *ctx, const char *content, size_t length)
 {
-    if(!ctx || !content || length == 0)
+    if(!ctx)
     {
         return false;
     }
 
     ctx->content = NULL;
     ctx->sections = NULL;
+
+    if(!content || length == 0)
+    {
+        return false;
+    }
     ctx->content = calloc(1, length + 1);
 
     if(!ctx->content)
@@ -310,35 +315,55 @@ bool ini_initialize(ini_context_t *ctx, const char *content, size_t length)
 
         if(type == INI_LINE_SECTION)
         {
-            ini_section_t *newSection = calloc(1, sizeof(ini_section_t));
+            ini_section_t *existing = ctx->sections;
 
-            if(!newSection)
+            while(existing)
             {
-                ini_cleanup(ctx);
-                return false;
+                if(STRCOMPARE(existing->name, section) == 0)
+                {
+                    break;
+                }
+
+                existing = existing->next;
             }
 
-            copyString(newSection->name, section, INI_MAX_LINE_LENGTH);
-            newSection->keyValues = NULL;
-            newSection->next = NULL;
-
-            if(!ctx->sections)
+            if(existing)
             {
-                ctx->sections = newSection;
+                currentSection = existing;
             }
             else
             {
-                ini_section_t *last = ctx->sections;
+                ini_section_t *newSection = calloc(1, sizeof(ini_section_t));
 
-                while(last->next)
+                if(!newSection)
                 {
-                    last = last->next;
+                    ini_cleanup(ctx);
+                    return false;
                 }
 
-                last->next = newSection;
+                copyString(newSection->name, section, INI_MAX_LINE_LENGTH);
+                newSection->keyValues = NULL;
+                newSection->next = NULL;
+
+                if(!ctx->sections)
+                {
+                    ctx->sections = newSection;
+                }
+                else
+                {
+                    ini_section_t *last = ctx->sections;
+
+                    while(last->next)
+                    {
+                        last = last->next;
+                    }
+
+                    last->next = newSection;
+                }
+
+                currentSection = newSection;
             }
 
-            currentSection = newSection;
             has_valid_entries = true;
         }
         else if(type == INI_LINE_KEY_VALUE && currentSection)
